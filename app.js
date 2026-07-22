@@ -1,0 +1,754 @@
+const $ = selector => document.querySelector(selector);
+const $$ = selector => document.querySelectorAll(selector);
+
+const bootScreen = $("#bootScreen");
+const setupModal = $("#setupModal");
+const modeBtn = $("#modeBtn");
+const forumBtn = $("#forumBtn");
+const donateBtn = $("#donateBtn");
+const infoBtn = $("#infoBtn");
+const userBadge = $("#userBadge");
+const anonymousBtn = $("#anonymousBtn");
+const nicknameInput = $("#nickname");
+const recBtn = $("#recBtn");
+const cameraStage = $("#cameraStage");
+const systemStatus = $("#systemStatus");
+const ambientSound = $("#ambientSound");
+const syncMasterVideo = $('video[data-cam="verh"]');
+const cameraVideos = Array.from(document.querySelectorAll('.camera-video, video[data-cam]'));
+
+const POSTER_DELAY_MS = 500;
+const POSTER_IMAGE_SRC = "final-poster.png";
+const AUDIO_DELAY_SECONDS = 0;
+const AUDIO_RATE_TOLERANCE = 0.12;
+const AUDIO_HARD_RESYNC_TOLERANCE = 2.5;
+const AUDIO_SYNC_INTERVAL_MS = 1000;
+const MEDIA_FORWARD_SYNC_TOLERANCE = 0.35;
+const MEDIA_HARD_CATCH_UP_TOLERANCE = 1.25;
+
+let isRecording = false;
+let mediaRecorder = null;
+let recordedChunks = [];
+let screenStream = null;
+let ambientPlayRequestPending = false;
+let ambientStarted = false;
+let ambientDelayReleased = false;
+let audioDelayAnimationFrame = null;
+let videosStarted = false;
+let isAuthorized = false;
+let posterRevealTimer = null;
+let posterVisible = false;
+let playbackTimelineStartedAtMs = null;
+let ambientPermissionPrimed = false;
+let ambientPrimePending = false;
+const endedCameraVideos = new Set();
+
+// Не даём HTML-атрибутам autoplay запустить звук или видео
+// под окном авторизации.
+if (ambientSound) {
+  ambientSound.autoplay = false;
+  ambientSound.pause();
+}
+
+cameraVideos.forEach(video => {
+  video.autoplay = false;
+  video.pause();
+});
+
+
+function ensurePosterOverlay() {
+  let overlay = document.getElementById("finalPosterOverlay");
+  if (overlay) return overlay;
+
+  const style = document.createElement("style");
+  style.id = "finalPosterStyles";
+  style.textContent = `
+    #finalPosterOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 99999;
+      overflow-x: hidden;
+      overflow-y: auto;
+      background: #fff;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      overscroll-behavior: contain;
+      scrollbar-gutter: stable;
+      transition: opacity 800ms ease, visibility 0s linear 800ms;
+    }
+
+    #finalPosterOverlay.show {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+      transition: opacity 800ms ease;
+    }
+
+    #finalPosterOverlay .final-poster-shell {
+      box-sizing: border-box;
+      width: 100%;
+      min-height: 100%;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      padding: 2vh 2vw 6vh;
+      opacity: 0;
+      transform: scale(0.96);
+      transform-origin: center top;
+      transition:
+        opacity 900ms ease,
+        transform 900ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #finalPosterOverlay.show .final-poster-shell {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    #finalPosterOverlay .final-poster-image {
+      display: block;
+      width: min(96vw, 1400px);
+      max-width: none;
+      height: auto;
+      margin: 0 auto;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+
+    body.poster-open {
+      overflow: hidden;
+    }
+  `;
+  document.head.appendChild(style);
+
+  overlay = document.createElement("div");
+  overlay.id = "finalPosterOverlay";
+  overlay.setAttribute("aria-hidden", "true");
+  overlay.innerHTML = `
+    <div class="final-poster-shell">
+      <img
+        class="final-poster-image"
+        src="${POSTER_IMAGE_SRC}"
+        alt="Information poster"
+        draggable="false"
+      >
+    </div>
+  `;
+  document.body.appendChild(overlay);
+  return overlay;
+}
+
+function resetPosterState() {
+  if (posterRevealTimer) {
+    clearTimeout(posterRevealTimer);
+    posterRevealTimer = null;
+  }
+
+  posterVisible = false;
+  endedCameraVideos.clear();
+  document.body.classList.remove("poster-open");
+
+  const overlay = document.getElementById("finalPosterOverlay");
+  if (overlay) {
+    overlay.classList.remove("show");
+    overlay.setAttribute("aria-hidden", "true");
+    overlay.scrollTop = 0;
+  }
+}
+
+function showFinalPoster() {
+  if (posterVisible) return;
+
+  posterVisible = true;
+  posterRevealTimer = null;
+
+  if (audioDelayAnimationFrame) {
+    cancelAnimationFrame(audioDelayAnimationFrame);
+    audioDelayAnimationFrame = null;
+  }
+
+  cameraVideos.forEach(video => video.pause());
+  if (ambientSound) {
+    ambientSound.loop = false;
+    ambientSound.pause();
+  }
+  closePanels();
+
+  const overlay = ensurePosterOverlay();
+  overlay.scrollTop = 0;
+  overlay.setAttribute("aria-hidden", "false");
+  document.body.classList.add("poster-open");
+
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => overlay.classList.add("show"));
+  });
+}
+
+function schedulePosterWhenAllVideosEnded() {
+  if (posterVisible || posterRevealTimer || cameraVideos.length === 0) return;
+
+  const allVideosEnded = cameraVideos.every(video =>
+    video.ended || endedCameraVideos.has(video)
+  );
+
+  if (!allVideosEnded) return;
+
+  // Звук завершается вместе с видео и никогда не запускается заново.
+  if (ambientSound) {
+    ambientSound.loop = false;
+    ambientSound.pause();
+  }
+
+  posterRevealTimer = setTimeout(showFinalPoster, POSTER_DELAY_MS);
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  // До завершения авторизации аудио и видео остановлены.
+  // После авторизации видео и звук запускаются одновременно с начала.
+  ensurePosterOverlay();
+  resetPosterState();
+  prepareAmbientAfterReload();
+  prepareVideosAfterReload();
+
+  const savedUser = sessionStorage.getItem("nightWatchName");
+  if (savedUser && nicknameInput) nicknameInput.value = savedUser;
+
+  setTimeout(() => bootScreen.classList.add("fade-away"), 3000);
+});
+
+function resumeMediaTimelineAfterBackground() {
+  if (!isAuthorized || posterVisible) return;
+
+  // Браузер может замедлить или временно остановить медиа во вкладке,
+  // которая находится в фоне. При возвращении догоняем только вперёд
+  // по реальному времени и никогда не перематываем видео или звук назад.
+  syncAllMediaToTimeline();
+  playVideosWithoutRestart();
+  if (ambientStarted) {
+    syncAudioToTimeline();
+    watchAudioDelayRelease();
+  }
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) resumeMediaTimelineAfterBackground();
+});
+window.addEventListener("focus", resumeMediaTimelineAfterBackground);
+window.addEventListener("pageshow", resumeMediaTimelineAfterBackground);
+
+function setAmbientStartPosition() {
+  if (!ambientSound || ambientSound.readyState < 1) return false;
+
+  try {
+    ambientSound.currentTime = 0;
+    return true;
+  } catch (error) {
+    console.warn("Audio start position failed:", error);
+    return false;
+  }
+}
+
+function prepareAmbientAfterReload() {
+  if (!ambientSound) return;
+
+  ambientSound.loop = false;
+  ambientSound.muted = false;
+  ambientSound.volume = 0.55;
+  ambientSound.playbackRate = 1;
+  ambientSound.preservesPitch = true;
+  ambientSound.pause();
+
+  ambientStarted = false;
+  ambientDelayReleased = false;
+  ambientPermissionPrimed = false;
+  ambientPrimePending = false;
+  if (audioDelayAnimationFrame) {
+    cancelAnimationFrame(audioDelayAnimationFrame);
+    audioDelayAnimationFrame = null;
+  }
+  isAuthorized = false;
+  setAmbientStartPosition();
+}
+
+function resetVideoToStart(video) {
+  if (!video || video.readyState < 1) return false;
+
+  try {
+    video.currentTime = 0;
+    return true;
+  } catch (error) {
+    console.warn('Video start position failed:', error);
+    return false;
+  }
+}
+
+function prepareVideosAfterReload() {
+  videosStarted = false;
+  playbackTimelineStartedAtMs = null;
+  endedCameraVideos.clear();
+
+  cameraVideos.forEach(video => {
+    video.autoplay = false;
+    video.pause();
+    video.playbackRate = 1;
+    resetVideoToStart(video);
+  });
+}
+
+function getPlaybackTimelineSeconds() {
+  if (!videosStarted || playbackTimelineStartedAtMs === null) return 0;
+  return Math.max(0, (Date.now() - playbackTimelineStartedAtMs) / 1000);
+}
+
+function setMediaTimeForwardOnly(media, targetTime, tolerance = MEDIA_FORWARD_SYNC_TOLERANCE) {
+  if (!media || media.readyState < 1 || !Number.isFinite(targetTime)) return false;
+
+  const currentTime = Number.isFinite(media.currentTime) ? media.currentTime : 0;
+  if (targetTime <= currentTime + tolerance) return false;
+
+  try {
+    media.currentTime = targetTime;
+    return true;
+  } catch (error) {
+    console.warn('Forward media sync failed:', error);
+    return false;
+  }
+}
+
+function syncVideoToTimeline(video) {
+  if (!video || !videosStarted || posterVisible || video.readyState < 1) return;
+
+  const timelineTime = getPlaybackTimelineSeconds();
+  const hasDuration = Number.isFinite(video.duration) && video.duration > 0;
+  const targetTime = hasDuration
+    ? Math.min(timelineTime, video.duration)
+    : timelineTime;
+
+  if (hasDuration && timelineTime >= video.duration - 0.05) {
+    setMediaTimeForwardOnly(video, video.duration, 0.02);
+    video.pause();
+    endedCameraVideos.add(video);
+    video.closest('.camera')?.classList.add('signal-lost');
+    return;
+  }
+
+  setMediaTimeForwardOnly(video, targetTime);
+
+  const drift = (video.currentTime || 0) - targetTime;
+  if (drift > MEDIA_FORWARD_SYNC_TOLERANCE) {
+    // Не перематываем назад: слегка замедляемся, пока реальное время не догонит.
+    video.playbackRate = 0.99;
+  } else if (drift < -MEDIA_FORWARD_SYNC_TOLERANCE) {
+    video.playbackRate = 1.01;
+  } else {
+    video.playbackRate = 1;
+  }
+}
+
+function syncAllMediaToTimeline() {
+  if (!isAuthorized || !videosStarted || posterVisible) return;
+
+  cameraVideos.forEach(syncVideoToTimeline);
+  syncAudioToTimeline();
+  schedulePosterWhenAllVideosEnded();
+}
+
+function playVideosWithoutRestart() {
+  if (!isAuthorized || !videosStarted || posterVisible) return;
+
+  cameraVideos.forEach(video => {
+    syncVideoToTimeline(video);
+    if (video.ended || endedCameraVideos.has(video)) return;
+    video.play().catch(error => {
+      console.warn('Video playback blocked or failed:', error);
+    });
+  });
+}
+
+function startVideosAfterAuthorization() {
+  if (!isAuthorized) return;
+
+  // Все камеры переводятся на 00:00 только один раз —
+  // непосредственно после закрытия окна авторизации.
+  if (!videosStarted) {
+    resetPosterState();
+    cameraVideos.forEach(video => {
+      video.pause();
+      resetVideoToStart(video);
+    });
+    playbackTimelineStartedAtMs = Date.now();
+    videosStarted = true;
+  }
+
+  syncAllMediaToTimeline();
+  playVideosWithoutRestart();
+}
+
+cameraVideos.forEach(video => {
+  video.addEventListener('loadedmetadata', () => {
+    if (!videosStarted) {
+      video.pause();
+      resetVideoToStart(video);
+    } else if (isAuthorized) {
+      syncVideoToTimeline(video);
+      if (!endedCameraVideos.has(video)) video.play().catch(() => {});
+    }
+  });
+});
+
+async function primeAmbientPlaybackPermission() {
+  if (
+    !ambientSound ||
+    ambientPermissionPrimed ||
+    ambientPrimePending ||
+    posterVisible
+  ) return;
+
+  ambientPrimePending = true;
+  ambientSound.loop = false;
+  ambientSound.muted = true;
+  setAmbientStartPosition();
+
+  try {
+    // Короткий play/pause выполняется непосредственно из клика авторизации.
+    // Это разблокирует последующий запуск, но дорожка не проигрывает первые
+    // беззвучно и затем не откатывается обратно на 00:00.
+    await ambientSound.play();
+    ambientSound.pause();
+    setAmbientStartPosition();
+    ambientPermissionPrimed = true;
+    document.body.classList.remove('audio-blocked');
+  } catch (error) {
+    document.body.classList.add('audio-blocked');
+    console.warn('Ambient permission priming failed:', error);
+  } finally {
+    ambientSound.muted = false;
+    ambientPrimePending = false;
+    if (isAuthorized && ambientStarted) syncAudioToTimeline();
+  }
+}
+
+async function playAmbientWithoutRestart() {
+  if (
+    !ambientSound ||
+    !isAuthorized ||
+    !ambientDelayReleased ||
+    posterVisible ||
+    ambientSound.ended ||
+    ambientPlayRequestPending ||
+    !ambientSound.paused
+  ) return;
+
+  ambientPlayRequestPending = true;
+  try {
+    await ambientSound.play();
+    document.body.classList.remove('audio-blocked');
+  } catch (error) {
+    document.body.classList.add('audio-blocked');
+    console.warn('Ambient playback blocked or failed:', error);
+  } finally {
+    ambientPlayRequestPending = false;
+  }
+}
+
+function releaseDelayedAudio() {
+  if (
+    !ambientSound ||
+    ambientDelayReleased ||
+    ambientPrimePending ||
+    !isAuthorized ||
+    posterVisible
+  ) return;
+
+  const timelineTime = getPlaybackTimelineSeconds();
+  if (timelineTime < AUDIO_DELAY_SECONDS) return;
+
+  const desiredAudioTime = Math.max(0, timelineTime - AUDIO_DELAY_SECONDS);
+  const hasDuration = Number.isFinite(ambientSound.duration) && ambientSound.duration > 0;
+  const targetTime = hasDuration
+    ? Math.min(desiredAudioTime, ambientSound.duration)
+    : desiredAudioTime;
+
+  // Только догоняем вперёд. Обратной перемотки больше нет.
+  setMediaTimeForwardOnly(ambientSound, targetTime, 0.04);
+  ambientSound.playbackRate = 1;
+  ambientSound.muted = false;
+  ambientDelayReleased = true;
+
+  if (audioDelayAnimationFrame) {
+    cancelAnimationFrame(audioDelayAnimationFrame);
+    audioDelayAnimationFrame = null;
+  }
+
+  playAmbientWithoutRestart();
+}
+
+function syncAudioToTimeline() {
+  if (
+    !ambientSound ||
+    !isAuthorized ||
+    !ambientStarted ||
+    posterVisible
+  ) return;
+
+  const timelineTime = getPlaybackTimelineSeconds();
+  if (timelineTime < AUDIO_DELAY_SECONDS) {
+    ambientSound.playbackRate = 1;
+    if (!ambientPrimePending) ambientSound.pause();
+    return;
+  }
+
+  if (ambientPrimePending) return;
+  if (!ambientDelayReleased) releaseDelayedAudio();
+  if (!ambientDelayReleased || ambientSound.ended) return;
+
+  const desiredAudioTime = Math.max(0, timelineTime - AUDIO_DELAY_SECONDS);
+  const hasDuration = Number.isFinite(ambientSound.duration) && ambientSound.duration > 0;
+  const targetTime = hasDuration
+    ? Math.min(desiredAudioTime, ambientSound.duration)
+    : desiredAudioTime;
+
+  if (hasDuration && desiredAudioTime >= ambientSound.duration - 0.05) {
+    setMediaTimeForwardOnly(ambientSound, ambientSound.duration, 0.02);
+    ambientSound.loop = false;
+    ambientSound.pause();
+    return;
+  }
+
+  const currentTime = ambientSound.currentTime || 0;
+  const drift = currentTime - targetTime;
+
+  if (drift < -MEDIA_HARD_CATCH_UP_TOLERANCE) {
+    // После фонового режима перескакиваем только вперёд к реальному времени.
+    setMediaTimeForwardOnly(ambientSound, targetTime, 0.04);
+    ambientSound.playbackRate = 1;
+  } else if (drift > AUDIO_RATE_TOLERANCE) {
+    // Если звук немного впереди, не откатываем его — только плавно замедляем.
+    ambientSound.playbackRate = 0.99;
+  } else if (drift < -AUDIO_RATE_TOLERANCE) {
+    ambientSound.playbackRate = 1.01;
+  } else {
+    ambientSound.playbackRate = 1;
+  }
+
+  playAmbientWithoutRestart();
+}
+
+function watchAudioDelayRelease() {
+  if (
+    audioDelayAnimationFrame ||
+    ambientDelayReleased ||
+    !isAuthorized ||
+    posterVisible
+  ) return;
+
+  const check = () => {
+    audioDelayAnimationFrame = null;
+
+    if (!isAuthorized || posterVisible || ambientDelayReleased) return;
+    syncAudioToTimeline();
+
+    if (!ambientDelayReleased) {
+      audioDelayAnimationFrame = requestAnimationFrame(check);
+    }
+  };
+
+  audioDelayAnimationFrame = requestAnimationFrame(check);
+}
+
+function startAmbientAfterAuthorization() {
+  if (!ambientSound || !isAuthorized || posterVisible) return;
+
+  if (!ambientStarted) {
+    ambientSound.loop = false;
+    ambientSound.muted = false;
+    ambientSound.volume = 0.55;
+    ambientSound.playbackRate = 1;
+    setAmbientStartPosition();
+    ambientDelayReleased = false;
+    ambientStarted = true;
+  }
+
+  // Разблокируем дорожку кликом и запускаем по общему таймлайну.
+  primeAmbientPlaybackPermission();
+  syncAudioToTimeline();
+  watchAudioDelayRelease();
+}
+
+ambientSound?.addEventListener('loadedmetadata', () => {
+  if (!ambientStarted) setAmbientStartPosition();
+  if (isAuthorized && !posterVisible) syncAudioToTimeline();
+});
+
+ambientSound?.addEventListener('ended', () => {
+  ambientSound.loop = false;
+  ambientSound.pause();
+});
+
+// Реальное время является главным таймлайном. Даже если браузер замедлил
+// скрытую вкладку, после возвращения медиа догоняют только вперёд.
+setInterval(() => {
+  syncAllMediaToTimeline();
+}, AUDIO_SYNC_INTERVAL_MS);
+
+function enterSite(name) {
+  setupModal.classList.add("hidden");
+  userBadge.textContent = name.toUpperCase();
+  sessionStorage.setItem("nightWatchName", name);
+  isAuthorized = true;
+
+  // Вызов начинается прямо внутри клика по кнопке авторизации.
+  primeAmbientPlaybackPermission();
+  startVideosAfterAuthorization();
+  startAmbientAfterAuthorization();
+}
+
+anonymousBtn.addEventListener("click", () => {
+  const name = nicknameInput.value.trim() || "OPERATOR_X";
+  enterSite(name);
+});
+
+// Если браузер заблокировал autoplay, первый клик после авторизации
+// только продолжает ту же дорожку и не возвращает её в начало.
+const unlockMedia = () => {
+  if (!isAuthorized) return;
+  startVideosAfterAuthorization();
+  startAmbientAfterAuthorization();
+  document.removeEventListener("pointerdown", unlockMedia);
+  document.removeEventListener("keydown", unlockMedia);
+};
+document.addEventListener("pointerdown", unlockMedia);
+document.addEventListener("keydown", unlockMedia);
+
+// Клик по камере открывает её в моно-режиме.
+$$('.camera').forEach(cam => {
+  cam.addEventListener('click', () => {
+    $$('.camera').forEach(c => c.classList.remove('selected'));
+    cam.classList.add('selected');
+    cameraStage.classList.replace('multi', 'mono');
+    modeBtn.querySelector('b').textContent = 'СЕТКА';
+  });
+});
+
+modeBtn.addEventListener('click', () => {
+  if (cameraStage.classList.contains('mono')) {
+    cameraStage.classList.replace('mono', 'multi');
+    $$('.camera').forEach(c => c.classList.remove('selected'));
+    modeBtn.querySelector('b').textContent = 'МОНО';
+  } else {
+    const mainCam = $('.cam-top-wide');
+    if (!mainCam) return;
+    $$('.camera').forEach(c => c.classList.remove('selected'));
+    mainCam.classList.add('selected');
+    cameraStage.classList.replace('multi', 'mono');
+    modeBtn.querySelector('b').textContent = 'СЕТКА';
+  }
+});
+
+cameraVideos.forEach(video => {
+  video.addEventListener('ended', () => {
+    endedCameraVideos.add(video);
+    video.closest('.camera')?.classList.add('signal-lost');
+    schedulePosterWhenAllVideosEnded();
+  });
+
+  video.addEventListener('play', () => {
+    if (!video.ended) endedCameraVideos.delete(video);
+  });
+});
+
+recBtn.addEventListener('click', async () => {
+  if (!isRecording) {
+    try {
+      screenStream = await navigator.mediaDevices.getDisplayMedia({
+        video: { displaySurface: 'monitor' },
+        audio: false
+      });
+      recordedChunks = [];
+      mediaRecorder = new MediaRecorder(screenStream, { mimeType: 'video/webm' });
+      mediaRecorder.ondataavailable = event => {
+        if (event.data.size > 0) recordedChunks.push(event.data);
+      };
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(recordedChunks, { type: 'video/webm' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `monitor-capture-${Date.now()}.webm`;
+        link.click();
+        URL.revokeObjectURL(url);
+      };
+      screenStream.getVideoTracks()[0].onended = () => {
+        if (isRecording) stopSystemRecording();
+      };
+      mediaRecorder.start();
+      isRecording = true;
+      recBtn.querySelector('b').textContent = 'STOP';
+      recBtn.classList.add('recording-active');
+      systemStatus.textContent = '● REC ACTIVE';
+      systemStatus.classList.add('status-rec');
+    } catch (error) {
+      console.warn('Screen capture rejected or failed:', error);
+    }
+  } else {
+    stopSystemRecording();
+  }
+});
+
+function stopSystemRecording() {
+  if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+  screenStream?.getTracks().forEach(track => track.stop());
+  isRecording = false;
+  recBtn.querySelector('b').textContent = 'REC';
+  recBtn.classList.remove('recording-active');
+  systemStatus.textContent = '● SYSTEM LIVE';
+  systemStatus.classList.remove('status-rec');
+}
+
+function closePanels() {
+  $$('.side-panel').forEach(panel => panel.classList.remove('open'));
+}
+
+function openPanel(panelId) {
+  closePanels();
+  $(panelId)?.classList.add('open');
+}
+
+forumBtn.addEventListener('click', () => openPanel('#forumPanel'));
+donateBtn.addEventListener('click', () => openPanel('#donatePanel'));
+infoBtn.addEventListener('click', () => openPanel('#infoPanel'));
+$$('[data-close-panel]').forEach(button => button.addEventListener('click', closePanels));
+
+$('#forumLink').addEventListener('click', event => {
+  if (event.currentTarget.getAttribute('href') === '#') event.preventDefault();
+});
+
+setInterval(() => {
+  $('#clock').textContent = new Date().toTimeString().split(' ')[0];
+}, 1000);
+
+// Нижнее видео: поддержка snizu.mp4 и snizu.MP4.
+// Основное рекомендуемое имя файла — videos/snizu.mp4.
+const bottomVideo = document.querySelector('video[data-cam="snizu"]');
+if (bottomVideo) {
+  let bottomFallbackUsed = false;
+
+  bottomVideo.addEventListener('error', () => {
+    if (bottomFallbackUsed) return;
+    bottomFallbackUsed = true;
+
+    const currentPath = bottomVideo.getAttribute('src') || '';
+    if (currentPath.endsWith('/snizu.mp4')) {
+      endedCameraVideos.delete(bottomVideo);
+      bottomVideo.src = 'videos/snizu.MP4';
+      bottomVideo.load();
+
+      if (isAuthorized && videosStarted) {
+        bottomVideo.play().catch(() => {});
+      } else {
+        bottomVideo.pause();
+      }
+    }
+  });
+}

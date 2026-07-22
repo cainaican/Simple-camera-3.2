@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Night Watch Monitor</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- 1. ИНТРО / ЭКРАН ПРИВЕТСТВИЯ -->
+  <div id="bootScreen" class="boot-screen">
+    <img src="logo.png" alt="Tchikc Logo" class="boot-logo-img">
+  </div>
+
+  <!-- 2. МОДАЛЬНОЕ ОКНО ВХОДА -->
+  <div id="setupModal" class="modal">
+    <div class="setup-card">
+      <div class="window-title">SYSTEM ACCESS</div>
+      <input type="text" id="nickname" placeholder="ENTER CODE NAME" maxlength="15" autocomplete="off">
+      <div class="setup-actions">
+        <button id="anonymousBtn">ACCESS AS ANONYMOUS</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. ОСНОВНОЙ ИНТЕРФЕЙС -->
+  <div id="app">
+    <div class="monitor-shell">
+      
+      <!-- Верхняя панель -->
+      <div class="topbar">
+        <span id="systemStatus" class="status">● SYSTEM LIVE</span>
+        <div id="clock">00:00:00</div>
+        <div id="userBadge">GUEST</div>
+      </div>
+
+      <!-- Рабочая зона с видеокамерами: композиция по референсу -->
+      <div id="cameraStage" class="camera-stage multi">
+
+        <!-- Верхний широкий кадр -->
+        <div class="camera cam-top-wide">
+          <video data-cam="verh" class="camera-video" src="videos/verh.mp4" autoplay muted playsinline></video>
+          <div class="vcr-overlay">CAM 04 // SONYA_MAIN</div>
+          <div class="no-signal-overlay">
+            <div class="no-signal-icon">!</div>
+            <div class="no-signal-text">Unavailable</div>
+          </div>
+        </div>
+
+        <!-- Средний ряд: три камеры -->
+        <div class="camera cam-middle-left">
+          <video data-cam="sleva" class="camera-video" src="videos/sleva.mp4" autoplay muted playsinline></video>
+          <div class="vcr-overlay">CAM 02 // MID_AL</div>
+          <div class="no-signal-overlay">
+            <div class="no-signal-icon">!</div>
+            <div class="no-signal-text">Unavailable</div>
+          </div>
+        </div>
+
+        <div class="camera cam-middle-center">
+          <video data-cam="center" class="camera-video" src="videos/center.mp4" autoplay muted playsinline></video>
+          <div class="vcr-overlay">CAM 05 // TOP_0620</div>
+          <div class="no-signal-overlay">
+            <div class="no-signal-icon">!</div>
+            <div class="no-signal-text">Unavailable</div>
+          </div>
+        </div>
+
+        <div class="camera cam-middle-right">
+          <video data-cam="pravo" class="camera-video" src="videos/pravo.mp4" autoplay muted playsinline></video>
+          <div class="vcr-overlay">CAM 03 // WIDE_0620</div>
+          <div class="no-signal-overlay">
+            <div class="no-signal-icon">!</div>
+            <div class="no-signal-text">Unavailable</div>
+          </div>
+        </div>
+
+        <!-- Нижний широкий кадр -->
+        <div class="camera cam-bottom-wide">
+          <video data-cam="snizu" class="camera-video" src="videos/snizu.mp4" autoplay muted playsinline></video>
+          <div class="vcr-overlay">CAM 01 // LOW_AL</div>
+          <div class="no-signal-overlay">
+            <div class="no-signal-icon">!</div>
+            <div class="no-signal-text">Unavailable</div>
+          </div>
+        </div>
+S
+      </div>
+
+      <!-- Правый сайдбар управления -->
+      <div class="sidebar">
+        <button id="modeBtn" class="menu-button">
+          <span>▣</span>
+          <b>МОНО</b>
+        </button>
+
+        <button id="recBtn" class="menu-button">
+          <span>●</span>
+          <b>REC</b>
+        </button>
+
+        <button id="forumBtn" class="menu-button">
+          <span>◎</span>
+          <b>ФОРУМ</b>
+        </button>
+
+        <button id="donateBtn" class="menu-button">
+          <span>$</span>
+          <b>ДОНАТЫ</b>
+        </button>
+
+        <button id="infoBtn" class="menu-button">
+          <span>i</span>
+          <b>INFO</b>
+        </button>
+      </div>
+
+      <!-- Нижняя бегущая строка -->
+      <div class="ticker-wrap">
+        <div class="ticker-label">FEED:</div>
+        <div class="ticker">
+          <div class="ticker-text">SYSTEM OPERATIONAL // ALL STATIONS ACTIVE // SECURE CONNECTION ESTABLISHED // </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Панель форума -->
+  <div id="forumPanel" class="side-panel">
+    <button class="panel-close" data-close-panel>&times;</button>
+    <div class="panel-title">ФОРУМ</div>
+    <p class="panel-copy">Раздел форума готов к подключению. Добавьте адрес форума в ссылку ниже.</p>
+    <a href="#" class="menu-button web-link-button" id="forumLink">
+      <span>◎</span>
+      <b>ОТКРЫТЬ ФОРУМ</b>
+    </a>
+  </div>
+
+  <!-- Панель донатов -->
+  <div id="donatePanel" class="side-panel">
+    <button class="panel-close" data-close-panel>&times;</button>
+    <div class="panel-title">ДОНАТЫ</div>
+    <p class="panel-copy">Сканируйте QR-код для поддержки проекта:</p>
+    <div class="qr-container">
+      <img src="qr.jpg" alt="Donation QR" class="donation-qr">
+    </div>
+    <a href="https://tips.yandex.ru/guest/payment/3700621" target="_blank" rel="noopener" class="menu-button web-link-button">
+      <span>↗</span>
+      <b>ПЕРЕЙТИ К ОПЛАТЕ</b>
+    </a>
+  </div>
+
+  <!-- Панель о проекте -->
+  <div id="infoPanel" class="side-panel">
+    <button class="panel-close" data-close-panel>&times;</button>
+    <div class="panel-title">INFO</div>
+    <div class="info-copy">
+      <p>Night Watch — многокамерный аудиовизуальный проект.</p>
+      <p>Выберите камеру для просмотра в моно-режиме. Кнопка REC записывает выбранную область экрана средствами браузера.</p>
+      <p>Фоновая композиция <b>ambient</b> перезапускается с начала при каждой загрузке страницы.</p>
+    </div>
+  </div>
+
+  <audio id="ambientSound" src="ambient.mp3" loop preload="auto"></audio>
+
+  <script src="app.js"></script>
+</body>
+</html>
