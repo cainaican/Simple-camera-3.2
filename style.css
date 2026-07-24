@@ -1,4 +1,20 @@
-@font-face{font-family:'VCR OSD';src:url('fonts/VCR_OSD_MONO_RUS.ttf') format('truetype');}
+/* Пиксельный шрифт для подписей камер.
+   CSS проверяет несколько распространённых имён файла, чтобы шрифт
+   загрузился независимо от названия скачанного TTF. */
+@font-face {
+  font-family: 'VCR OSD Pixel';
+  src:
+    local('VCR OSD Mono RUS+VHS Icons'),
+    local('VCR OSD Mono RUS'),
+    local('VCR OSD Mono'),
+    url('fonts/VCR_OSD_MONO_RUS%2BVHS_ICONS.ttf') format('truetype'),
+    url('fonts/VCR_OSD_MONO_RUS_VHS_ICONS.ttf') format('truetype'),
+    url('fonts/VCR_OSD_MONO_RUS.ttf') format('truetype'),
+    url('fonts/VCR_OSD_MONO_1.001.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
 * {
   box-sizing: border-box;
   margin: 0;
@@ -108,17 +124,29 @@ button:hover, .menu-button:hover { background-color: #000000 !important; color: 
 
 .camera-video.force-16-9 { aspect-ratio: 16 / 9 !important; object-fit: fill !important; }
 .vcr-overlay {
-  font-family: 'VCR OSD', monospace !important;
+  font-family: 'VCR OSD Pixel', 'Courier New', monospace !important;
+  font-weight: 400 !important;
+  font-style: normal !important;
+  font-synthesis: none;
+  font-variant-ligatures: none;
   position: absolute;
   top: 15px;
   left: 15px;
   z-index: 10;
   color: #ffffff !important;
-  font-size: 1.2rem;
-  background: rgba(0, 0, 0, 0.7);
-  padding: 4px 8px;
+  font-size: 1.24rem;
+  line-height: 1;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+  background: rgba(0, 0, 0, 0.72);
+  padding: 5px 9px 4px;
   border: 1px solid #ffffff;
   pointer-events: none;
+
+  /* Более жёсткое, VHS-подобное отображение глифов. */
+  text-rendering: optimizeSpeed;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 /* ЗАСТАВКА «СВЯЗЬ ПРОПАЛА» (ПО ДИЗАЙНУ ИЗ СКРИНШОТА) */
@@ -167,7 +195,7 @@ button:hover, .menu-button:hover { background-color: #000000 !important; color: 
 .ticker-wrap { grid-column: 1 / span 2; display: flex; border-top: 2px solid #000; }
 .ticker-label { padding: 0 15px; line-height: 38px; font-weight: bold; border-right: 2px solid #000; }
 .ticker { flex: 1; overflow: hidden; position: relative; }
-.ticker-text { display: inline-block; white-space: nowrap; line-height: 38px; font-size: 1.3rem; animation: ticker-move 20s linear infinite; }
+.ticker-text { display: inline-block; white-space: nowrap; line-height: 38px; font-size: 1.3rem; animation: ticker-move 90s linear infinite; }
 
 @keyframes ticker-move {
   0% { transform: translate3d(100%, 0, 0); }
@@ -208,6 +236,12 @@ button:hover, .menu-button:hover { background-color: #000000 !important; color: 
   .monitor-shell { display: flex !important; flex-direction: column !important; height: 100vh !important; }
   .camera-stage.multi { display: flex !important; flex-direction: column !important; overflow-y: auto !important; flex: 1 !important; grid-template-rows: none !important; }
   .camera { min-height: 220px; height: 220px; }
+  .vcr-overlay {
+    top: 13px;
+    left: 13px;
+    font-size: 1.16rem;
+    padding: 5px 8px 4px;
+  }
   
   .sidebar { display: flex !important; flex-direction: row !important; width: 100% !important; border-top: 2px solid #000; border-left: none !important; gap: 10px !important; padding: 10px !important; overflow-x: auto; }
   .sidebar .menu-button { flex: none !important; width: 85px !important; height: 85px !important; }
@@ -251,3 +285,5 @@ body.audio-blocked #audioSyncIndicator { bottom: 76px; }
   paint-order: stroke fill;
   text-shadow: 0.35px 0 currentColor, -0.35px 0 currentColor;
 }
+
+
