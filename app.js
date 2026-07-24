@@ -658,53 +658,181 @@ cameraVideos.forEach(video => {
   });
 });
 
-recBtn.addEventListener('click', async () => {
-  if (!isRecording) {
-    try {
-      screenStream = await navigator.mediaDevices.getDisplayMedia({
-        video: { displaySurface: 'monitor' },
-        audio: false
-      });
-      recordedChunks = [];
-      mediaRecorder = new MediaRecorder(screenStream, { mimeType: 'video/webm' });
-      mediaRecorder.ondataavailable = event => {
-        if (event.data.size > 0) recordedChunks.push(event.data);
-      };
-      mediaRecorder.onstop = () => {
-        const blob = new Blob(recordedChunks, { type: 'video/webm' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = `monitor-capture-${Date.now()}.webm`;
-        link.click();
-        URL.revokeObjectURL(url);
-      };
-      screenStream.getVideoTracks()[0].onended = () => {
-        if (isRecording) stopSystemRecording();
-      };
-      mediaRecorder.start();
-      isRecording = true;
-      recBtn.querySelector('b').textContent = 'STOP';
-      recBtn.classList.add('recording-active');
-      systemStatus.textContent = '● REC ACTIVE';
-      systemStatus.classList.add('status-rec');
-    } catch (error) {
-      console.warn('Screen capture rejected or failed:', error);
-    }
-  } else {
-    stopSystemRecording();
+function getRecorderMimeType() {
+  if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
+    return '';
   }
-});
+
+  const candidates = [
+    'video/webm;codecs=vp9,opus',
+    'video/webm;codecs=vp8,opus',
+    'video/webm;codecs=vp9',
+    'video/webm;codecs=vp8',
+    'video/webm'
+  ];
+
+  return candidates.find(type => MediaRecorder.isTypeSupported(type)) || '';
+}
+
+function setRecordingInterface(active, pending = false) {
+  if (!recBtn) return;
+
+  const label = recBtn.querySelector('b');
+  recBtn.disabled = pending;
+  recBtn.classList.toggle('recording-active', active);
+
+  if (label) {
+    label.textContent = pending ? 'SELECT SCREEN' : (active ? 'STOP REC' : 'REC SYSTEM');
+  }
+
+  if (systemStatus) {
+    systemStatus.textContent = pending
+      ? '● SELECT SOURCE'
+      : (active ? '● REC ACTIVE' : '● SYSTEM LIVE');
+    systemStatus.classList.toggle('status-rec', active);
+  }
+}
+
+function releaseRecordingStream() {
+  screenStream?.getTracks().forEach(track => {
+    try { track.stop(); } catch (_) {}
+  });
+  screenStream = null;
+}
+
+function downloadRecordedVideo(chunks, mimeType) {
+  if (!chunks.length) {
+    alert('Запись не была сохранена: браузер не передал видеоданные.');
+    return;
+  }
+
+  const type = mimeType || 'video/webm';
+  const blob = new Blob(chunks, { type });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `monitor-capture-${new Date().toISOString().replace(/[:.]/g, '-')}.webm`;
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+
+  // Не отзываем URL сразу: некоторым браузерам требуется время,
+  // чтобы начать загрузку большого файла.
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+async function startSystemRecording() {
+  if (isRecording || !recBtn) return;
+
+  if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getDisplayMedia) {
+    alert('Запись экрана недоступна. Открой сайт через HTTPS или localhost в Chrome/Edge и попробуй снова.');
+    return;
+  }
+
+  setRecordingInterface(false, true);
+
+  try {
+    // Браузер покажет окно выбора. Для записи звука выбери вкладку сайта
+    // и включи пункт «Поделиться звуком вкладки».
+    screenStream = await navigator.mediaDevices.getDisplayMedia({
+      video: {
+        frameRate: { ideal: 30, max: 60 }
+      },
+      audio: true
+    });
+
+    const mimeType = getRecorderMimeType();
+    const options = mimeType ? { mimeType } : undefined;
+
+    recordedChunks = [];
+    mediaRecorder = options
+      ? new MediaRecorder(screenStream, options)
+      : new MediaRecorder(screenStream);
+
+    mediaRecorder.addEventListener('dataavailable', event => {
+      if (event.data && event.data.size > 0) recordedChunks.push(event.data);
+    });
+
+    mediaRecorder.addEventListener('error', event => {
+      console.error('MediaRecorder error:', event.error || event);
+      alert('Во время записи произошла ошибка браузера.');
+      stopSystemRecording();
+    });
+
+    mediaRecorder.addEventListener('stop', () => {
+      const finalChunks = recordedChunks.slice();
+      const finalType = mediaRecorder?.mimeType || mimeType || 'video/webm';
+
+      recordedChunks = [];
+      downloadRecordedVideo(finalChunks, finalType);
+      mediaRecorder = null;
+      releaseRecordingStream();
+      isRecording = false;
+      setRecordingInterface(false);
+    }, { once: true });
+
+    const videoTrack = screenStream.getVideoTracks()[0];
+    if (!videoTrack) throw new Error('Браузер не создал видеодорожку записи.');
+
+    videoTrack.addEventListener('ended', () => {
+      if (isRecording) stopSystemRecording();
+    }, { once: true });
+
+    // Таймслайс гарантирует регулярную выдачу данных и снижает риск
+    // потери всей записи при остановке захвата браузером.
+    mediaRecorder.start(1000);
+    isRecording = true;
+    setRecordingInterface(true);
+  } catch (error) {
+    console.warn('Screen capture rejected or failed:', error);
+    releaseRecordingStream();
+    mediaRecorder = null;
+    recordedChunks = [];
+    isRecording = false;
+    setRecordingInterface(false);
+
+    // Отмена окна выбора не считается поломкой и не требует второго сообщения.
+    if (error?.name !== 'NotAllowedError' && error?.name !== 'AbortError') {
+      alert(`Не удалось начать запись: ${error?.message || 'неизвестная ошибка'}`);
+    }
+  }
+}
 
 function stopSystemRecording() {
-  if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
-  screenStream?.getTracks().forEach(track => track.stop());
+  if (!isRecording && (!mediaRecorder || mediaRecorder.state === 'inactive')) {
+    releaseRecordingStream();
+    setRecordingInterface(false);
+    return;
+  }
+
   isRecording = false;
-  recBtn.querySelector('b').textContent = 'REC';
-  recBtn.classList.remove('recording-active');
-  systemStatus.textContent = '● SYSTEM LIVE';
-  systemStatus.classList.remove('status-rec');
+  setRecordingInterface(false, true);
+
+  if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+    try {
+      if (mediaRecorder.state === 'recording') mediaRecorder.requestData();
+    } catch (_) {}
+
+    try {
+      mediaRecorder.stop();
+    } catch (error) {
+      console.warn('Recorder stop failed:', error);
+      releaseRecordingStream();
+      mediaRecorder = null;
+      recordedChunks = [];
+      setRecordingInterface(false);
+    }
+  } else {
+    releaseRecordingStream();
+    setRecordingInterface(false);
+  }
 }
+
+recBtn?.addEventListener('click', () => {
+  if (isRecording) stopSystemRecording();
+  else startSystemRecording();
+});
 
 function closePanels() {
   $$('.side-panel').forEach(panel => panel.classList.remove('open'));
@@ -715,17 +843,18 @@ function openPanel(panelId) {
   $(panelId)?.classList.add('open');
 }
 
-forumBtn.addEventListener('click', () => openPanel('#forumPanel'));
-donateBtn.addEventListener('click', () => openPanel('#donatePanel'));
-infoBtn.addEventListener('click', () => openPanel('#infoPanel'));
+forumBtn?.addEventListener('click', () => openPanel('#forumPanel'));
+donateBtn?.addEventListener('click', () => openPanel('#donatePanel'));
+infoBtn?.addEventListener('click', () => openPanel('#infoPanel'));
 $$('[data-close-panel]').forEach(button => button.addEventListener('click', closePanels));
 
-$('#forumLink').addEventListener('click', event => {
+$('#forumLink')?.addEventListener('click', event => {
   if (event.currentTarget.getAttribute('href') === '#') event.preventDefault();
 });
 
 setInterval(() => {
-  $('#clock').textContent = new Date().toTimeString().split(' ')[0];
+  const clock = $('#clock');
+  if (clock) clock.textContent = new Date().toTimeString().split(' ')[0];
 }, 1000);
 
 // Нижнее видео: поддержка snizu.mp4 и snizu.MP4.
