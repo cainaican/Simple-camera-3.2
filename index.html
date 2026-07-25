@@ -1,11 +1,13 @@
 <!DOCTYPE html>
 <html lang="ru">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Night Watch Monitor</title>
-    <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css">
 </head>
+
 <body>
 
   <!-- 1. ИНТРО / ЭКРАН ПРИВЕТСТВИЯ -->
@@ -27,7 +29,7 @@
   <!-- 3. ОСНОВНОЙ ИНТЕРФЕЙС -->
   <div id="app">
     <div class="monitor-shell">
-      
+
       <!-- Верхняя панель -->
       <div class="topbar">
         <span id="systemStatus" class="status">● SYSTEM LIVE</span>
@@ -120,22 +122,58 @@
       <div class="ticker-wrap">
         <div class="ticker-label">FEED:</div>
         <div class="ticker">
-          <div class="ticker-text">знаешь, иногда было приятно окунаться в холод, будто прыгать в прорубь. холод от пола. я легла, чтобы вспомнить, какого это&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;грязный пол комнаты, душный воздух клуба. наши клубы и клубы дыма тушат искру. останавливается пульс и не слышно больше меня.&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;я забыла твое лицо и голос. в эти промежутки тишины между ударами сердца и бликами огней тишина гасит, всё что у меня было. давит и расщепляет меня в эти мнимые паузы между бочкой и снейром. между грязными стенами клуба тушится внутри искра, и на утро весь город обесточен.&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;есть ли резон ехать после клуба, когда внутри замерзла жизнь?&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;а есть ли жизнь после этого? я одна здесь. я осталась в темноте и на заднем ветер мне прямо в лицо — убаюкивает меня. мне так странно, непонятно. что мне делать с собой сейчас?&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;изнутри и снаружи. я лечу не вижу солнца. я снова на заднем. утро станет искуплением. задыхаюсь об липкий пол комнаты. я смотрю вдаль и не вижу солнца. я не знаю солнца.&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;как мне свыкнуться? я не знаю что такое небо как мне свыкнуться, если я помню всё? не слышишь меня не слышишь меня не слышишь меня не слышишь меня не слышишь меня&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;я ничего не помню и никого не знаю.</div>
+          <div class="ticker-text">знаешь, иногда было приятно окунаться в холод, будто прыгать в прорубь. холод от
+            пола. я легла, чтобы вспомнить, какого
+            это&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;грязный пол комнаты, душный
+            воздух клуба. наши клубы и клубы дыма тушат искру. останавливается пульс и не слышно больше
+            меня.&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;я забыла твое лицо и голос. в
+            эти промежутки тишины между ударами сердца и бликами огней тишина гасит, всё что у меня было. давит и
+            расщепляет меня в эти мнимые паузы между бочкой и снейром. между грязными стенами клуба тушится внутри
+            искра, и на утро весь город
+            обесточен.&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;есть ли резон ехать после
+            клуба, когда внутри замерзла жизнь?&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;а
+            есть ли жизнь после этого? я одна здесь. я осталась в темноте и на заднем ветер мне прямо в лицо —
+            убаюкивает меня. мне так странно, непонятно. что мне делать с собой
+            сейчас?&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;изнутри и снаружи. я лечу не
+            вижу солнца. я снова на заднем. утро станет искуплением. задыхаюсь об липкий пол комнаты. я смотрю вдаль и
+            не вижу солнца. я не знаю солнца.&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;как
+            мне свыкнуться? я не знаю что такое небо как мне свыкнуться, если я помню всё? не слышишь меня не слышишь
+            меня не слышишь меня не слышишь меня не слышишь
+            меня&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;я ничего не помню и никого не
+            знаю.</div>
         </div>
       </div>
 
     </div>
   </div>
 
-  <!-- Панель форума -->
+  <!-- Панель форума - обновленная версия -->
   <div id="forumPanel" class="side-panel">
     <button class="panel-close" data-close-panel>&times;</button>
-    <div class="panel-title">ФОРУМ</div>
-    <p class="panel-copy">Раздел форума готов к подключению. Добавьте адрес форума в ссылку ниже.</p>
-    <a href="#" class="menu-button web-link-button" id="forumLink">
-      <span>◎</span>
-      <b>ОТКРЫТЬ ФОРУМ</b>
-    </a>
+    <div class="panel-title">ФОРУМ / ЧАТ</div>
+
+    <!-- Окно чата -->
+    <div id="chatContainer" class="chat-container">
+      <div id="chatMessages" class="chat-messages">
+        <!-- Сообщения будут загружаться сюда -->
+        <div class="chat-loading">Загрузка сообщений...</div>
+      </div>
+
+      <!-- Форма отправки -->
+      <div class="chat-input-area">
+        <div id="chatStatus" class="chat-status"></div>
+        <div class="chat-input-row">
+          <input type="text" id="chatInput" placeholder="Введите сообщение..." maxlength="300" autocomplete="off">
+          <button id="chatSendBtn" class="chat-send-btn" type="button">
+            <span>➤</span>
+          </button>
+        </div>
+        <div class="chat-limits">
+          <span id="charCounter">0/300</span>
+          <span id="rateLimitInfo">5 сообщений/мин</span>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- Панель донатов -->
@@ -146,7 +184,8 @@
     <div class="qr-container">
       <img src="qr.jpg" alt="Donation QR" class="donation-qr">
     </div>
-    <a href="https://tips.yandex.ru/guest/payment/3700621" target="_blank" rel="noopener" class="menu-button web-link-button">
+    <a href="https://tips.yandex.ru/guest/payment/3700621" target="_blank" rel="noopener"
+      class="menu-button web-link-button">
       <span>↗</span>
       <b>ПЕРЕЙТИ К ОПЛАТЕ</b>
     </a>
@@ -205,4 +244,5 @@
 
   <script src="app.js"></script>
 </body>
+
 </html>

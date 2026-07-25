@@ -392,7 +392,7 @@ cameraVideos.forEach(video => {
       resetVideoToStart(video);
     } else if (isAuthorized) {
       syncVideoToTimeline(video);
-      if (!endedCameraVideos.has(video)) video.play().catch(() => {});
+      if (!endedCameraVideos.has(video)) video.play().catch(() => { });
     }
   });
 });
@@ -695,7 +695,7 @@ function setRecordingInterface(active, pending = false) {
 
 function releaseRecordingStream() {
   screenStream?.getTracks().forEach(track => {
-    try { track.stop(); } catch (_) {}
+    try { track.stop(); } catch (_) { }
   });
   screenStream = null;
 }
@@ -812,7 +812,7 @@ function stopSystemRecording() {
   if (mediaRecorder && mediaRecorder.state !== 'inactive') {
     try {
       if (mediaRecorder.state === 'recording') mediaRecorder.requestData();
-    } catch (_) {}
+    } catch (_) { }
 
     try {
       mediaRecorder.stop();
@@ -874,10 +874,252 @@ if (bottomVideo) {
       bottomVideo.load();
 
       if (isAuthorized && videosStarted) {
-        bottomVideo.play().catch(() => {});
+        bottomVideo.play().catch(() => { });
       } else {
         bottomVideo.pause();
       }
     }
   });
 }
+
+// ===== ЧАТ =====
+const CHAT_API_URL = 'http://localhost:3000/api/messages';
+const CHAT_POLL_INTERVAL = 2000;
+
+let chatPollingInterval = null;
+let chatSendCooldown = false;
+let lastMessageCount = 0; // Для отслеживания количества сообщений
+let isChatOpen = false;
+
+// Элементы чата
+const chatMessages = document.getElementById('chatMessages');
+const chatInput = document.getElementById('chatInput');
+const chatSendBtn = document.getElementById('chatSendBtn');
+const chatStatus = document.getElementById('chatStatus');
+const charCounter = document.getElementById('charCounter');
+
+// Загрузка сообщений с проверкой на изменения
+async function loadChatMessages() {
+    try {
+        const response = await fetch(CHAT_API_URL);
+        if (!response.ok) throw new Error('Ошибка загрузки сообщений');
+
+        const messages = await response.json();
+        
+        // Проверяем, изменилось ли количество сообщений
+        if (messages.length === lastMessageCount && lastMessageCount > 0) {
+            return messages; // Не обновляем DOM, если ничего не изменилось
+        }
+        
+        lastMessageCount = messages.length;
+        renderChatMessages(messages);
+        return messages;
+    } catch (error) {
+        console.error('Ошибка загрузки чата:', error);
+        showChatStatus('Не удалось загрузить сообщения', 'error');
+        return [];
+    }
+}
+
+// Отображение сообщений
+function renderChatMessages(messages) {
+    if (!chatMessages) return;
+
+    if (messages.length === 0) {
+        chatMessages.innerHTML = '<div class="chat-loading">Нет сообщений. Будьте первым!</div>';
+        return;
+    }
+
+    const html = messages.map(msg => {
+        const time = new Date(msg.timestamp).toLocaleTimeString('ru-RU', {
+            hour: '2-digit',
+            minute: '2-digit'
+        });
+
+        const isSystem = msg.username === 'Система' || (msg.text && msg.text.startsWith('['));
+
+        return `
+            <div class="chat-message ${isSystem ? 'system' : ''}">
+                <div class="msg-header">
+                    <span class="msg-username">${escapeHtml(msg.username || 'Аноним')}</span>
+                    <span class="msg-time">${time}</span>
+                </div>
+                <div class="msg-text">${escapeHtml(msg.text || '')}</div>
+            </div>
+        `;
+    }).join('');
+
+    chatMessages.innerHTML = html;
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+}
+
+// Экранирование HTML
+function escapeHtml(text) {
+    if (!text) return '';
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+// Отправка сообщения
+async function sendChatMessage(event) {
+    if (event) {
+        event.preventDefault();
+        event.stopPropagation();
+    }
+
+    if (chatSendCooldown || !chatInput) return;
+
+    const text = chatInput.value.trim();
+    if (!text) {
+        showChatStatus('Введите сообщение', 'error');
+        return;
+    }
+
+    const username = sessionStorage.getItem('nightWatchName') || 'Оператор';
+
+    // Блокируем интерфейс
+    chatSendBtn.disabled = true;
+    chatInput.disabled = true;
+    chatSendCooldown = true;
+
+    try {
+        const response = await fetch(CHAT_API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, text })
+        });
+
+        let data;
+        try {
+            data = await response.json();
+        } catch {
+            const textResponse = await response.text();
+            console.warn('Ответ сервера (не JSON):', textResponse);
+            showChatStatus('⚠️ Странный ответ сервера', 'error');
+            return;
+        }
+
+        if (!response.ok) {
+            if (response.status === 429) {
+                const minutes = Math.ceil((data.bannedUntil || 1800000) / 60000);
+                showChatStatus(`⛔ Бан на ${minutes} мин`, 'banned');
+                chatInput.disabled = true;
+                chatSendBtn.disabled = true;
+                
+                setTimeout(() => {
+                    chatInput.disabled = false;
+                    chatSendBtn.disabled = false;
+                    showChatStatus('Бан снят', 'success');
+                }, data.bannedUntil || 1800000);
+                return;
+            }
+            throw new Error(data.error || `Ошибка ${response.status}`);
+        }
+
+        // Успех
+        chatInput.value = '';
+        updateCharCounter();
+        showChatStatus('✅ Отправлено', 'success');
+        
+        // Сбрасываем счетчик, чтобы принудительно обновить
+        lastMessageCount = 0;
+        await loadChatMessages();
+
+    } catch (error) {
+        console.error('Ошибка отправки:', error);
+        showChatStatus(`❌ ${error.message || 'Ошибка'}`, 'error');
+    } finally {
+        chatSendBtn.disabled = false;
+        chatInput.disabled = false;
+        chatSendCooldown = false;
+        chatInput.focus();
+    }
+}
+
+// Статус чата
+function showChatStatus(message, type = 'info') {
+    if (!chatStatus) return;
+    chatStatus.textContent = message;
+    chatStatus.className = 'chat-status ' + type;
+    
+    clearTimeout(chatStatus._timeout);
+    chatStatus._timeout = setTimeout(() => {
+        if (chatStatus) chatStatus.textContent = '';
+    }, 5000);
+}
+
+// Счетчик символов
+function updateCharCounter() {
+    if (!chatInput || !charCounter) return;
+    const length = chatInput.value.length;
+    const maxLength = 300;
+    charCounter.textContent = `${length}/${maxLength}`;
+    charCounter.className = length > maxLength * 0.9 ? 'near-limit' : '';
+    if (length >= maxLength) charCounter.classList.add('over-limit');
+}
+
+// Инициализация чата
+function initChat() {
+    if (!chatInput || !chatSendBtn) return;
+
+    chatInput.addEventListener('input', updateCharCounter);
+    
+    chatInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            sendChatMessage(e);
+        }
+    });
+
+    chatSendBtn.addEventListener('click', sendChatMessage);
+    updateCharCounter();
+}
+
+// Открытие/закрытие чата с polling
+function setupChatPanel() {
+    const origOpenPanel = openPanel;
+    openPanel = function(panelId) {
+        origOpenPanel(panelId);
+        
+        if (panelId === '#forumPanel') {
+            isChatOpen = true;
+            lastMessageCount = 0; // Сброс для принудительной загрузки
+            loadChatMessages();
+            if (!chatPollingInterval) {
+                chatPollingInterval = setInterval(loadChatMessages, CHAT_POLL_INTERVAL);
+            }
+            setTimeout(() => chatInput?.focus(), 300);
+        } else {
+            isChatOpen = false;
+            if (chatPollingInterval) {
+                clearInterval(chatPollingInterval);
+                chatPollingInterval = null;
+            }
+        }
+    };
+
+    const origClosePanels = closePanels;
+    closePanels = function() {
+        origClosePanels();
+        isChatOpen = false;
+        if (chatPollingInterval) {
+            clearInterval(chatPollingInterval);
+            chatPollingInterval = null;
+        }
+    };
+}
+
+// Запуск
+document.addEventListener('DOMContentLoaded', () => {
+    initChat();
+    setupChatPanel();
+});
+
+// Очистка при уходе
+window.addEventListener('beforeunload', () => {
+    if (chatPollingInterval) {
+        clearInterval(chatPollingInterval);
+        chatPollingInterval = null;
+    }
+});
