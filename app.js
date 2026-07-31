@@ -259,6 +259,7 @@ function prepareAmbientAfterReload() {
   ambientSound.preservesPitch = true;
   ambientSound.pause();
 
+
   ambientStarted = false;
   ambientDelayReleased = false;
   ambientPermissionPrimed = false;
@@ -441,6 +442,7 @@ async function playAmbientWithoutRestart() {
   ) return;
 
   ambientPlayRequestPending = true;
+
   try {
     await ambientSound.play();
     document.body.classList.remove('audio-blocked');
@@ -602,10 +604,11 @@ function enterSite(name) {
   primeAmbientPlaybackPermission();
   startVideosAfterAuthorization();
   startAmbientAfterAuthorization();
+  executeRunningText();
 }
 
 anonymousBtn.addEventListener("click", () => {
-  const name = nicknameInput.value.trim() || "OPERATOR_X";
+  const name = nicknameInput.value.trim() || "anonymous";
   enterSite(name);
 });
 
@@ -900,45 +903,45 @@ const charCounter = document.getElementById('charCounter');
 
 // Загрузка сообщений с проверкой на изменения
 async function loadChatMessages() {
-    try {
-        const response = await fetch(CHAT_API_URL);
-        if (!response.ok) throw new Error('Ошибка загрузки сообщений');
+  try {
+    const response = await fetch(CHAT_API_URL);
+    if (!response.ok) throw new Error('Ошибка загрузки сообщений');
 
-        const messages = await response.json();
-        
-        // Проверяем, изменилось ли количество сообщений
-        if (messages.length === lastMessageCount && lastMessageCount > 0) {
-            return messages; // Не обновляем DOM, если ничего не изменилось
-        }
-        
-        lastMessageCount = messages.length;
-        renderChatMessages(messages);
-        return messages;
-    } catch (error) {
-        console.error('Ошибка загрузки чата:', error);
-        showChatStatus('Не удалось загрузить сообщения', 'error');
-        return [];
+    const messages = await response.json();
+
+    // Проверяем, изменилось ли количество сообщений
+    if (messages.length === lastMessageCount && lastMessageCount > 0) {
+      return messages; // Не обновляем DOM, если ничего не изменилось
     }
+
+    lastMessageCount = messages.length;
+    renderChatMessages(messages);
+    return messages;
+  } catch (error) {
+    console.error('Ошибка загрузки чата:', error);
+    showChatStatus('Не удалось загрузить сообщения', 'error');
+    return [];
+  }
 }
 
 // Отображение сообщений
 function renderChatMessages(messages) {
-    if (!chatMessages) return;
+  if (!chatMessages) return;
 
-    if (messages.length === 0) {
-        chatMessages.innerHTML = '<div class="chat-loading">Нет сообщений. Будьте первым!</div>';
-        return;
-    }
+  if (messages.length === 0) {
+    chatMessages.innerHTML = '<div class="chat-loading">Нет сообщений. Будьте первым!</div>';
+    return;
+  }
 
-    const html = messages.map(msg => {
-        const time = new Date(msg.timestamp).toLocaleTimeString('ru-RU', {
-            hour: '2-digit',
-            minute: '2-digit'
-        });
+  const html = messages.map(msg => {
+    const time = new Date(msg.timestamp).toLocaleTimeString('ru-RU', {
+      hour: '2-digit',
+      minute: '2-digit'
+    });
 
-        const isSystem = msg.username === 'Система' || (msg.text && msg.text.startsWith('['));
+    const isSystem = msg.username === 'Система' || (msg.text && msg.text.startsWith('['));
 
-        return `
+    return `
             <div class="chat-message ${isSystem ? 'system' : ''}">
                 <div class="msg-header">
                     <span class="msg-username">${escapeHtml(msg.username || 'Аноним')}</span>
@@ -947,179 +950,218 @@ function renderChatMessages(messages) {
                 <div class="msg-text">${escapeHtml(msg.text || '')}</div>
             </div>
         `;
-    }).join('');
+  }).join('');
 
-    chatMessages.innerHTML = html;
-    chatMessages.scrollTop = chatMessages.scrollHeight;
+  chatMessages.innerHTML = html;
+  chatMessages.scrollTop = chatMessages.scrollHeight;
 }
 
 // Экранирование HTML
 function escapeHtml(text) {
-    if (!text) return '';
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
+  if (!text) return '';
+  const div = document.createElement('div');
+  div.textContent = text;
+  return div.innerHTML;
 }
 
 // Отправка сообщения
 async function sendChatMessage(event) {
-    if (event) {
-        event.preventDefault();
-        event.stopPropagation();
-    }
+  if (event) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
 
-    if (chatSendCooldown || !chatInput) return;
+  if (chatSendCooldown || !chatInput) return;
 
-    const text = chatInput.value.trim();
-    if (!text) {
-        showChatStatus('Введите сообщение', 'error');
-        return;
-    }
+  const text = chatInput.value.trim();
+  if (!text) {
+    showChatStatus('Введите сообщение', 'error');
+    return;
+  }
 
-    const username = sessionStorage.getItem('nightWatchName') || 'Оператор';
+  const username = sessionStorage.getItem('nightWatchName') || 'Оператор';
 
-    // Блокируем интерфейс
-    chatSendBtn.disabled = true;
-    chatInput.disabled = true;
-    chatSendCooldown = true;
+  // Блокируем интерфейс
+  chatSendBtn.disabled = true;
+  chatInput.disabled = true;
+  chatSendCooldown = true;
 
+  try {
+    const response = await fetch(CHAT_API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, text })
+    });
+
+    let data;
     try {
-        const response = await fetch(CHAT_API_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ username, text })
-        });
-
-        let data;
-        try {
-            data = await response.json();
-        } catch {
-            const textResponse = await response.text();
-            console.warn('Ответ сервера (не JSON):', textResponse);
-            showChatStatus('⚠️ Странный ответ сервера', 'error');
-            return;
-        }
-
-        if (!response.ok) {
-            if (response.status === 429) {
-                const minutes = Math.ceil((data.bannedUntil || 1800000) / 60000);
-                showChatStatus(`⛔ Бан на ${minutes} мин`, 'banned');
-                chatInput.disabled = true;
-                chatSendBtn.disabled = true;
-                
-                setTimeout(() => {
-                    chatInput.disabled = false;
-                    chatSendBtn.disabled = false;
-                    showChatStatus('Бан снят', 'success');
-                }, data.bannedUntil || 1800000);
-                return;
-            }
-            throw new Error(data.error || `Ошибка ${response.status}`);
-        }
-
-        // Успех
-        chatInput.value = '';
-        updateCharCounter();
-        showChatStatus('✅ Отправлено', 'success');
-        
-        // Сбрасываем счетчик, чтобы принудительно обновить
-        lastMessageCount = 0;
-        await loadChatMessages();
-
-    } catch (error) {
-        console.error('Ошибка отправки:', error);
-        showChatStatus(`❌ ${error.message || 'Ошибка'}`, 'error');
-    } finally {
-        chatSendBtn.disabled = false;
-        chatInput.disabled = false;
-        chatSendCooldown = false;
-        chatInput.focus();
+      data = await response.json();
+    } catch {
+      const textResponse = await response.text();
+      console.warn('Ответ сервера (не JSON):', textResponse);
+      showChatStatus('⚠️ Странный ответ сервера', 'error');
+      return;
     }
+
+    if (!response.ok) {
+      if (response.status === 429) {
+        const minutes = Math.ceil((data.bannedUntil || 1800000) / 60000);
+        showChatStatus(`⛔ Бан на ${minutes} мин`, 'banned');
+        chatInput.disabled = true;
+        chatSendBtn.disabled = true;
+
+        setTimeout(() => {
+          chatInput.disabled = false;
+          chatSendBtn.disabled = false;
+          showChatStatus('Бан снят', 'success');
+        }, data.bannedUntil || 1800000);
+        return;
+      }
+      throw new Error(data.error || `Ошибка ${response.status}`);
+    }
+
+    // Успех
+    chatInput.value = '';
+    updateCharCounter();
+    showChatStatus('✅ Отправлено', 'success');
+
+    // Сбрасываем счетчик, чтобы принудительно обновить
+    lastMessageCount = 0;
+    await loadChatMessages();
+
+  } catch (error) {
+    console.error('Ошибка отправки:', error);
+    showChatStatus(`❌ ${error.message || 'Ошибка'}`, 'error');
+  } finally {
+    chatSendBtn.disabled = false;
+    chatInput.disabled = false;
+    chatSendCooldown = false;
+    chatInput.focus();
+  }
 }
 
 // Статус чата
 function showChatStatus(message, type = 'info') {
-    if (!chatStatus) return;
-    chatStatus.textContent = message;
-    chatStatus.className = 'chat-status ' + type;
-    
-    clearTimeout(chatStatus._timeout);
-    chatStatus._timeout = setTimeout(() => {
-        if (chatStatus) chatStatus.textContent = '';
-    }, 5000);
+  if (!chatStatus) return;
+  chatStatus.textContent = message;
+  chatStatus.className = 'chat-status ' + type;
+
+  clearTimeout(chatStatus._timeout);
+  chatStatus._timeout = setTimeout(() => {
+    if (chatStatus) chatStatus.textContent = '';
+  }, 5000);
 }
 
 // Счетчик символов
 function updateCharCounter() {
-    if (!chatInput || !charCounter) return;
-    const length = chatInput.value.length;
-    const maxLength = 300;
-    charCounter.textContent = `${length}/${maxLength}`;
-    charCounter.className = length > maxLength * 0.9 ? 'near-limit' : '';
-    if (length >= maxLength) charCounter.classList.add('over-limit');
+  if (!chatInput || !charCounter) return;
+  const length = chatInput.value.length;
+  const maxLength = 300;
+  charCounter.textContent = `${length}/${maxLength}`;
+  charCounter.className = length > maxLength * 0.9 ? 'near-limit' : '';
+  if (length >= maxLength) charCounter.classList.add('over-limit');
 }
 
 // Инициализация чата
 function initChat() {
-    if (!chatInput || !chatSendBtn) return;
+  if (!chatInput || !chatSendBtn) return;
 
-    chatInput.addEventListener('input', updateCharCounter);
-    
-    chatInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault();
-            sendChatMessage(e);
-        }
-    });
+  chatInput.addEventListener('input', updateCharCounter);
 
-    chatSendBtn.addEventListener('click', sendChatMessage);
-    updateCharCounter();
+  chatInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendChatMessage(e);
+    }
+  });
+
+  chatSendBtn.addEventListener('click', sendChatMessage);
+  updateCharCounter();
 }
 
 // Открытие/закрытие чата с polling
 function setupChatPanel() {
-    const origOpenPanel = openPanel;
-    openPanel = function(panelId) {
-        origOpenPanel(panelId);
-        
-        if (panelId === '#forumPanel') {
-            isChatOpen = true;
-            lastMessageCount = 0; // Сброс для принудительной загрузки
-            loadChatMessages();
-            if (!chatPollingInterval) {
-                chatPollingInterval = setInterval(loadChatMessages, CHAT_POLL_INTERVAL);
-            }
-            setTimeout(() => chatInput?.focus(), 300);
-        } else {
-            isChatOpen = false;
-            if (chatPollingInterval) {
-                clearInterval(chatPollingInterval);
-                chatPollingInterval = null;
-            }
-        }
-    };
+  const origOpenPanel = openPanel;
+  openPanel = function (panelId) {
+    origOpenPanel(panelId);
 
-    const origClosePanels = closePanels;
-    closePanels = function() {
-        origClosePanels();
-        isChatOpen = false;
-        if (chatPollingInterval) {
-            clearInterval(chatPollingInterval);
-            chatPollingInterval = null;
-        }
-    };
+    if (panelId === '#forumPanel') {
+      isChatOpen = true;
+      lastMessageCount = 0; // Сброс для принудительной загрузки
+      loadChatMessages();
+      if (!chatPollingInterval) {
+        chatPollingInterval = setInterval(loadChatMessages, CHAT_POLL_INTERVAL);
+      }
+      setTimeout(() => chatInput?.focus(), 300);
+    } else {
+      isChatOpen = false;
+      if (chatPollingInterval) {
+        clearInterval(chatPollingInterval);
+        chatPollingInterval = null;
+      }
+    }
+  };
+
+  const origClosePanels = closePanels;
+  closePanels = function () {
+    origClosePanels();
+    isChatOpen = false;
+    if (chatPollingInterval) {
+      clearInterval(chatPollingInterval);
+      chatPollingInterval = null;
+    }
+  };
 }
 
 // Запуск
 document.addEventListener('DOMContentLoaded', () => {
-    initChat();
-    setupChatPanel();
+  initChat();
+  setupChatPanel();
 });
 
 // Очистка при уходе
 window.addEventListener('beforeunload', () => {
-    if (chatPollingInterval) {
-        clearInterval(chatPollingInterval);
-        chatPollingInterval = null;
-    }
+  if (chatPollingInterval) {
+    clearInterval(chatPollingInterval);
+    chatPollingInterval = null;
+  }
+});
+// Запуск бегущей строки
+function executeRunningText() {
+  const tickerWrap = document.querySelector('.ticker-wrap');
+  const tickerText = document.querySelector('.ticker-text');
+  setTimeout(() => {
+    tickerText.classList.add('animate');
+  }, 17000)
+};
+
+function positionOverlays() {
+  document.querySelectorAll('.camera').forEach(container => {
+    const video = container.querySelector('.camera-video');
+    const overlay = container.querySelector('.vcr-overlay');
+
+    if (!video.videoWidth) return;
+
+    const contRect = container.getBoundingClientRect();
+    const vidRect = video.getBoundingClientRect();
+
+    let displayWidth, displayHeight, offsetX, offsetY;
+
+    const padding = 5;
+
+    // Левый верхний угол
+    overlay.style.left = (vidRect.x - contRect.x + padding) + 'px';
+    overlay.style.top = (vidRect.y - contRect.y + padding) + 'px';
+  });
+}
+
+// Запускаем
+window.addEventListener('load', positionOverlays);
+window.addEventListener('resize', positionOverlays);
+
+const observer = new ResizeObserver(positionOverlays);
+document.querySelectorAll('.camera').forEach(el => observer.observe(el));
+
+document.querySelectorAll('.camera-video').forEach(v => {
+  v.addEventListener('loadedmetadata', positionOverlays);
 });
