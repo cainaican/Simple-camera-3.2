@@ -784,7 +784,7 @@ body.audio-blocked #audioSyncIndicator {
   .monitor-shell {
     display: flex !important;
     flex-direction: column !important;
-    height: 100vh !important;
+    height: 100vh;
   }
 
   .camera-stage.multi {
@@ -861,7 +861,7 @@ body.audio-blocked #audioSyncIndicator {
     display: flex;
     flex-direction: column;
     bottom: 0px;
-    height: 96vh;
+    height: 92vh;
     top: 4vh;
   }
 
@@ -902,4 +902,32 @@ body.audio-blocked #audioSyncIndicator {
   .ticker-text {
     top: 28px;
   }
+
+  .monitor-shell {
+    height: 95vh !important;
+    border-bottom: 2px solid black;
+  }
+
+  .side-panel {
+    border-left: none;
+  }
+}
+
+@media (orientation: landscape) {
+  .monitor-shell {
+    grid-template-rows: 4% 1fr 7%;
+  }
+
+  .sidebar {
+    gap: 10px;
+
+  }
+
+  .menu-button b {
+    font-size: 0.6rem;
+  }
+  .menu-button {
+    width: 4rem;
+  }
+
 }
