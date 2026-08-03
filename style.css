@@ -916,11 +916,11 @@ body.audio-blocked #audioSyncIndicator {
 @media (orientation: landscape) {
   .monitor-shell {
     grid-template-rows: 4% 1fr 7%;
+    overflow: auto;
   }
 
   .sidebar {
     gap: 10px;
-
   }
 
   .menu-button b {
