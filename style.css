@@ -917,6 +917,7 @@ body.audio-blocked #audioSyncIndicator {
   .monitor-shell {
     grid-template-rows: 4% 1fr 7%;
     overflow: auto;
+    height: 88vh;
   }
 
   .sidebar {
