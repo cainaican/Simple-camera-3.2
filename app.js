@@ -276,6 +276,8 @@ function resetVideoToStart(video) {
   if (!video || video.readyState < 1) return false;
 
   try {
+    // Перезагружаем видео, чтобы браузер переопределил подходящий source
+    video.load();
     video.currentTime = 0;
     return true;
   } catch (error) {
@@ -293,10 +295,11 @@ function prepareVideosAfterReload() {
     video.autoplay = false;
     video.pause();
     video.playbackRate = 1;
+    // Перезагружаем, чтобы браузер выбрал правильный source
+    video.load();
     resetVideoToStart(video);
   });
 }
-
 function getPlaybackTimelineSeconds() {
   if (!videosStarted || playbackTimelineStartedAtMs === null) return 0;
   return Math.max(0, (Date.now() - playbackTimelineStartedAtMs) / 1000);
@@ -376,6 +379,8 @@ function startVideosAfterAuthorization() {
     resetPosterState();
     cameraVideos.forEach(video => {
       video.pause();
+      // Перезагружаем видео, чтобы браузер выбрал правильный source
+      video.load();
       resetVideoToStart(video);
     });
     playbackTimelineStartedAtMs = Date.now();
@@ -385,9 +390,26 @@ function startVideosAfterAuthorization() {
   syncAllMediaToTimeline();
   playVideosWithoutRestart();
 }
-
 cameraVideos.forEach(video => {
   video.addEventListener('loadedmetadata', () => {
+    // Проверяем, подходит ли текущий source под размер экрана
+    const currentWidth = window.innerWidth;
+    const isMobile = currentWidth < 768;
+    const sources = video.querySelectorAll('source');
+    let correctSourceLoaded = false;
+    
+    sources.forEach(source => {
+      const media = source.getAttribute('media');
+      if (media) {
+        const isDesktopSource = media.includes('min-width: 768px');
+        const isMobileSource = media.includes('max-width: 767px');
+        
+        if ((isMobile && isMobileSource) || (!isMobile && isDesktopSource)) {
+          correctSourceLoaded = true;
+        }
+      }
+    });
+    
     if (!videosStarted) {
       video.pause();
       resetVideoToStart(video);
@@ -1126,6 +1148,69 @@ window.addEventListener('beforeunload', () => {
     chatPollingInterval = null;
   }
 });
+// ===== АДАПТИВНАЯ ПОДГРУЗКА ВИДЕО =====
+let resizeTimeout = null;
+let lastWindowWidth = window.innerWidth;
+
+function updateVideosForScreenSize() {
+  const currentWidth = window.innerWidth;
+  const isMobile = currentWidth < 768;
+  const wasMobile = lastWindowWidth < 768;
+  
+  // Если тип устройства изменился - перезагружаем видео
+  if (isMobile !== wasMobile) {
+    console.log(`📱 Смена устройства: ${wasMobile ? 'mobile' : 'desktop'} → ${isMobile ? 'mobile' : 'desktop'}`);
+    
+    cameraVideos.forEach(video => {
+      // Сохраняем текущее время
+      const currentTime = video.currentTime || 0;
+      
+      // Перезагружаем видео, чтобы браузер выбрал новый source
+      video.load();
+      
+      // Восстанавливаем позицию, если видео уже было запущено
+      if (videosStarted && isAuthorized) {
+        video.currentTime = Math.min(currentTime, video.duration || 0);
+        if (!video.ended && !endedCameraVideos.has(video)) {
+          video.play().catch(() => {});
+        }
+      }
+    });
+  }
+  
+  lastWindowWidth = currentWidth;
+}
+
+// Отслеживаем изменение размера окна
+window.addEventListener('resize', function() {
+  clearTimeout(resizeTimeout);
+  resizeTimeout = setTimeout(() => {
+    updateVideosForScreenSize();
+  }, 300);
+});
+
+// Также обновляем при повороте экрана на мобильных
+window.addEventListener('orientationchange', function() {
+  setTimeout(() => {
+    updateVideosForScreenSize();
+  }, 400);
+});
+// Вспомогательная функция для проверки загруженных видео
+function checkVideoSources() {
+  console.log('=== ВИДЕО-ИСТОЧНИКИ ===');
+  cameraVideos.forEach((video, index) => {
+    const sources = video.querySelectorAll('source');
+    const currentSrc = video.currentSrc || video.src || 'не загружено';
+    console.log(`Видео ${index + 1}:`, {
+      sources: sources.length,
+      currentSrc: currentSrc,
+      width: window.innerWidth,
+      isMobile: window.innerWidth < 768
+    });
+  });
+}
+
+// Можно вызвать в консоли для отладки: checkVideoSources()
 // Запуск бегущей строки
 function executeRunningText() {
   const tickerWrap = document.querySelector('.ticker-wrap');

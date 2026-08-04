@@ -913,7 +913,7 @@ body.audio-blocked #audioSyncIndicator {
   }
 }
 
-@media (orientation: landscape) {
+@media (orientation: landscape) and (max-height: 560px){
   .monitor-shell {
     grid-template-rows: 4% 1fr 7%;
     overflow: auto;
@@ -931,4 +931,17 @@ body.audio-blocked #audioSyncIndicator {
     width: 4rem;
   }
 
+}
+/* Адаптация видео для мобильных устройств */
+@media (max-width: 767px) {
+  .camera-video {
+    object-fit: cover;
+  }
+}
+
+/* Для очень маленьких экранов */
+@media (max-width: 480px) {
+  .camera-video {
+    object-fit: cover;
+  }
 }
