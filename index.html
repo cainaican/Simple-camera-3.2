@@ -42,7 +42,7 @@
 
         <!-- Верхний широкий кадр -->
         <div class="camera cam-top-wide">
-          <video data-cam="verh" class="camera-video" autoplay muted playsinline>
+          <video data-cam="verh" class="camera-video" autoplay muted playsinline data-hls="videos/hls/cam1_viemsofi">
             <source src="videos/desktop/cam1_viemsofi_desktop.mp4?v=11" media="(min-width: 768px)">
             <source src="videos/mobile/cam1_viemsofi_mobile.mp4?v=11" media="(max-width: 767px)">
           </video>
@@ -55,7 +55,7 @@
 
         <!-- Средний ряд: три камеры -->
         <div class="camera cam-middle-left">
-          <video data-cam="sleva" class="camera-video" autoplay muted playsinline>
+          <video data-cam="sleva" class="camera-video" autoplay muted playsinline data-hls="videos/hls/cam2_melanin">
             <source src="videos/desktop/cam2_melanin_desktop.mp4?v=11" media="(min-width: 768px)">
             <source src="videos/mobile/cam2_melanin_mobile.mp4?v=11" media="(max-width: 767px)">
           </video>
@@ -67,7 +67,7 @@
         </div>
 
         <div class="camera cam-middle-center">
-          <video data-cam="center" class="camera-video" autoplay muted playsinline>
+          <video data-cam="center" class="camera-video" autoplay muted playsinline data-hls="videos/hls/cam3_obscure">
             <source src="videos/desktop/cam3_obscure_desktop.mp4?v=11" media="(min-width: 768px)">
             <source src="videos/mobile/cam3_obscure_mobile.mp4?v=11" media="(max-width: 767px)">
           </video>
@@ -79,7 +79,7 @@
         </div>
 
         <div class="camera cam-middle-right">
-          <video data-cam="pravo" class="camera-video" autoplay muted playsinline>
+          <video data-cam="pravo" class="camera-video" autoplay muted playsinline data-hls="videos/hls/cam4_sili_acke">
             <source src="videos/desktop/cam4_sili_acke_desktop.mp4?v=11" media="(min-width: 768px)">
             <source src="videos/mobile/cam4_sili_acke_mobile.mp4?v=11" media="(max-width: 767px)">
           </video>
@@ -92,7 +92,7 @@
 
         <!-- Нижний широкий кадр -->
         <div class="camera cam-bottom-wide">
-          <video data-cam="snizu" class="camera-video" autoplay muted playsinline>
+          <video data-cam="snizu" class="camera-video" autoplay muted playsinline data-hls="videos/hls/cam5_melanin">
             <source src="videos/desktop/cam5_melanin_desktop.mp4?v=11" media="(min-width: 768px)">
             <source src="videos/mobile/cam5_melanin_mobile.mp4?v=11" media="(max-width: 767px)">
           </video>
@@ -256,6 +256,7 @@
 
   <audio id="ambientSound" src="ambient.mp3" loop preload="none"></audio>
 
+  <script src="vendor/hls.min.js"></script>
   <script src="app.js"></script>
 </body>
 

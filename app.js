@@ -25,6 +25,7 @@ const AUDIO_HARD_RESYNC_TOLERANCE = 2.5;
 const AUDIO_SYNC_INTERVAL_MS = 1000;
 const MEDIA_FORWARD_SYNC_TOLERANCE = 0.35;
 const MEDIA_HARD_CATCH_UP_TOLERANCE = 1.25;
+const VIDEO_HARD_CATCH_UP_TOLERANCE = 1.5;
 
 let isRecording = false;
 let mediaRecorder = null;
@@ -273,11 +274,14 @@ function prepareAmbientAfterReload() {
 }
 
 function resetVideoToStart(video) {
-  if (!video || video.readyState < 1) return false;
+  if (!video) return false;
 
   try {
-    // Перезагружаем видео, чтобы браузер переопределил подходящий source
-    video.load();
+    // HLS-поток уже прикреплён через hls.js — перезагружать элемент нельзя,
+    // иначе сбросится MediaSource. Достаточно перевести позицию в начало.
+    if (!hlsInstances.has(video) && video.readyState >= 1) {
+      video.load();
+    }
     video.currentTime = 0;
     return true;
   } catch (error) {
@@ -295,10 +299,121 @@ function prepareVideosAfterReload() {
     video.autoplay = false;
     video.pause();
     video.playbackRate = 1;
+    attachHlsToVideo(video);
     // Перезагружаем, чтобы браузер выбрал правильный source
-    video.load();
+    if (!hlsInstances.has(video)) video.load();
     resetVideoToStart(video);
   });
+}
+
+// ===== АДАПТИВНЫЙ СТРИМИНГ (HLS, как YouTube) =====
+// Каждое видео проигрывается через hls.js с несколькими уровнями качества.
+// Старт всегда с самого низкого уровня (мгновенный запуск), дальше hls.js
+// сам поднимает качество по скорости сети и запасу буфера.
+
+const hlsInstances = new Map(); // video -> { hls, url }
+
+function isHlsVideo(video) {
+  return Boolean(video.dataset.hls);
+}
+
+function manifestUrlFor(video) {
+  const base = video.dataset.hls;
+  if (!base) return '';
+  const isMobile = window.innerWidth < 768;
+  return `${base}/${isMobile ? 'mobile' : 'desktop'}/master.m3u8`;
+}
+
+function fallbackToMp4(video) {
+  const entry = hlsInstances.get(video);
+  if (entry) {
+    entry.hls.destroy();
+    hlsInstances.delete(video);
+  }
+  video.removeAttribute('data-hls');
+  video.load();
+}
+
+function attachHlsToVideo(video) {
+  const url = manifestUrlFor(video);
+  const existing = hlsInstances.get(video);
+
+  if (existing) {
+    // Уже играет этот же манифест.
+    if (existing.url === url) return existing.hls;
+    // Сменился форм-фактор (desktop <-> mobile) — пересоздаём поток.
+    existing.hls.destroy();
+    hlsInstances.delete(video);
+  }
+
+  if (!url || !window.Hls || !Hls.isSupported()) return null;
+
+  // Нативный HLS (Safari): просто указываем манифест, медиа-фолбэки не нужны.
+  if (video.canPlayType('application/vnd.apple.mpegurl')) {
+    video.src = url;
+    return null;
+  }
+
+  const hls = new Hls({
+    startLevel: 0,             // всегда начинаем с самого низкого качества
+    capLevelToPlayerSize: true, // не качаем разрешение больше размера экрана
+    maxBufferLength: 30,        // запас буфера для плавного подъёма качества
+    maxMaxBufferLength: 60,
+    backBufferLength: 60,
+    abrEwmaDefaultEstimate: 500000,
+    fragLoadingMaxRetry: 5,
+    manifestLoadingMaxRetry: 2,
+  });
+
+  hls.loadSource(url);
+  hls.attachMedia(video);
+  hlsInstances.set(video, { hls, url });
+
+  hls.on(Hls.Events.ERROR, (_event, data) => {
+    if (!data.fatal) return;
+
+    if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+      // Манифест/сегменты недоступны — откатываемся на обычный mp4.
+      if (data.details === Hls.ErrorDetails.MANIFEST_LOAD_ERROR || data.details === Hls.ErrorDetails.MANIFEST_LOAD_TIMEOUT) {
+        console.warn('HLS manifest недоступен, fallback на mp4:', video.dataset.cam);
+        fallbackToMp4(video);
+        return;
+      }
+      hls.startLoad();
+    } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+      hls.recoverMediaError();
+    } else {
+      console.warn('HLS fatal error, fallback на mp4:', video.dataset.cam, data);
+      fallbackToMp4(video);
+    }
+  });
+
+  return hls;
+}
+
+// Переключение HLS-манифеста при смене форм-фактора с сохранением позиции.
+function switchHlsManifest(video) {
+  const url = manifestUrlFor(video);
+  const existing = hlsInstances.get(video);
+  if (existing && existing.url === url) return;
+
+  const savedTime = video.currentTime || 0;
+  const wasPlaying = videosStarted && isAuthorized && !video.paused && !video.ended;
+
+  attachHlsToVideo(video);
+  const entry = hlsInstances.get(video);
+  if (!entry) return;
+
+  const restore = () => {
+    entry.hls.off(Hls.Events.MANIFEST_PARSED, restore);
+    if (savedTime > 0 && Number.isFinite(video.duration) && video.duration > 0) {
+      try { video.currentTime = Math.min(savedTime, video.duration); } catch (_) { }
+    }
+    if (wasPlaying && !endedCameraVideos.has(video)) {
+      video.play().catch(() => { });
+    }
+  };
+  entry.hls.on(Hls.Events.MANIFEST_PARSED, restore);
 }
 function getPlaybackTimelineSeconds() {
   if (!videosStarted || playbackTimelineStartedAtMs === null) return 0;
@@ -343,6 +458,12 @@ function syncVideoToTimeline(video) {
   if (drift > MEDIA_FORWARD_SYNC_TOLERANCE) {
     // Не перематываем назад: слегка замедляемся, пока реальное время не догонит.
     video.playbackRate = 0.99;
+  } else if (drift < -VIDEO_HARD_CATCH_UP_TOLERANCE && video.readyState >= 3) {
+    // Сильное отставание от таймлайна (stall или фоновая вкладка):
+    // перескакиваем вперёд к реальному времени, но только когда в буфере
+    // уже есть данные — иначе при медленной сети получим цикл перескоков.
+    setMediaTimeForwardOnly(video, targetTime);
+    video.playbackRate = 1;
   } else if (drift < -MEDIA_FORWARD_SYNC_TOLERANCE) {
     video.playbackRate = 1.01;
   } else {
@@ -379,8 +500,7 @@ function startVideosAfterAuthorization() {
     resetPosterState();
     cameraVideos.forEach(video => {
       video.pause();
-      // Перезагружаем видео, чтобы браузер выбрал правильный source
-      video.load();
+      if (!hlsInstances.has(video)) video.load();
       resetVideoToStart(video);
     });
     playbackTimelineStartedAtMs = Date.now();
@@ -1164,7 +1284,13 @@ function updateVideosForScreenSize() {
     cameraVideos.forEach(video => {
       // Сохраняем текущее время
       const currentTime = video.currentTime || 0;
-      
+
+      // HLS: пересоздаём поток с новым манифестом (desktop/mobile)
+      if (hlsInstances.has(video) || video.dataset.hls) {
+        switchHlsManifest(video);
+        return;
+      }
+
       // Перезагружаем видео, чтобы браузер выбрал новый source
       video.load();
       
@@ -1199,13 +1325,20 @@ window.addEventListener('orientationchange', function() {
 function checkVideoSources() {
   console.log('=== ВИДЕО-ИСТОЧНИКИ ===');
   cameraVideos.forEach((video, index) => {
-    const sources = video.querySelectorAll('source');
+    const entry = hlsInstances.get(video);
     const currentSrc = video.currentSrc || video.src || 'не загружено';
-    console.log(`Видео ${index + 1}:`, {
-      sources: sources.length,
+    let hlsInfo = 'mp4 (нативный)';
+    if (entry) {
+      const level = entry.hls.currentLevel;
+      const levels = entry.hls.levels;
+      const lvl = levels[level];
+      hlsInfo = `HLS ${lvl ? lvl.height + 'p' : '?'} (уровень ${level}/${levels.length - 1})`;
+    }
+    console.log(`Видео ${index + 1} [${video.dataset.cam}]:`, {
+      sources: video.querySelectorAll('source').length,
       currentSrc: currentSrc,
-      width: window.innerWidth,
-      isMobile: window.innerWidth < 768
+      isMobile: window.innerWidth < 768,
+      mode: hlsInfo
     });
   });
 }

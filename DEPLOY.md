@@ -32,10 +32,13 @@ systemctl status camera         # статус чат-сервера
 systemctl restart camera        # перезапуск чата
 journalctl -u camera -f         # логи чата
 
-# Обновление сайта из репозитория
+## Обновление сайта из репозитория
 cd /var/www/camera
 git pull origin adapt
 systemctl restart camera
+
+# Полный деплой (код + видео + HLS) — с локальной машины
+./deploy.sh "коммит-сообщение"
 
 # Обновление SSL вручную
 certbot renew
@@ -55,6 +58,14 @@ certbot renew
 
 - Сайт: `https://185-251-91-104.sslip.io` → 200
 - Чат: POST/GET `/api/messages` работает (тестовое сообщение отправлено и удалено)
+
+## Адаптивный стриминг (HLS)
+
+- Клиент: `hls.js` (`vendor/hls.min.js`) — старт с низкого качества, плавный подъём по скорости сети (как YouTube). Нативный HLS в Safari, фолбэк на mp4 для старых браузеров.
+- Потоки генерируются локально: `./transcode-hls.sh` → `videos/hls/<cam>/desktop|mobile/master.m3u8`. Папка `videos/` в git не хранится, заливается через `deploy.sh` (rsync).
+- Уровни: desktop 360p/720p (+1080p автоматически из `raw/camN.*`), mobile 240p/480p.
+- nginx: MIME `.m3u8`/`.ts` уже настроен (проверено на проде). `deploy.sh` при необходимости дописывает.
+- Перегенерация при новых исходниках: положить `raw/cam1.*…cam5.*` и запустить `./transcode-hls.sh` (без raw будут 360p/720p).
 
 ## Нюансы
 
