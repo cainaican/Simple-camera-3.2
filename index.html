@@ -43,8 +43,8 @@
         <!-- Верхний широкий кадр -->
         <div class="camera cam-top-wide">
           <video data-cam="verh" class="camera-video" autoplay muted playsinline>
-            <source src="videos/desktop/cam1_viemsofi_desktop.mp4" media="(min-width: 768px)">
-            <source src="videos/mobile/cam1_viemsofi_mobile.mp4" media="(max-width: 767px)">
+            <source src="videos/desktop/cam1_viemsofi_desktop.mp4?v=11" media="(min-width: 768px)">
+            <source src="videos/mobile/cam1_viemsofi_mobile.mp4?v=11" media="(max-width: 767px)">
           </video>
           <div class="vcr-overlay">CAM 01 viemsofi</div>
           <div class="no-signal-overlay">
@@ -56,8 +56,8 @@
         <!-- Средний ряд: три камеры -->
         <div class="camera cam-middle-left">
           <video data-cam="sleva" class="camera-video" autoplay muted playsinline>
-            <source src="videos/desktop/cam2_melanin_desktop.mp4" media="(min-width: 768px)">
-            <source src="videos/mobile/cam2_melanin_mobile.mp4" media="(max-width: 767px)">
+            <source src="videos/desktop/cam2_melanin_desktop.mp4?v=11" media="(min-width: 768px)">
+            <source src="videos/mobile/cam2_melanin_mobile.mp4?v=11" media="(max-width: 767px)">
           </video>
           <div class="vcr-overlay">CAM 02 melanin</div>
           <div class="no-signal-overlay">
@@ -68,8 +68,8 @@
 
         <div class="camera cam-middle-center">
           <video data-cam="center" class="camera-video" autoplay muted playsinline>
-            <source src="videos/desktop/cam3_obscure_desktop.mp4" media="(min-width: 768px)">
-            <source src="videos/mobile/cam3_obscure_mobile.mp4" media="(max-width: 767px)">
+            <source src="videos/desktop/cam3_obscure_desktop.mp4?v=11" media="(min-width: 768px)">
+            <source src="videos/mobile/cam3_obscure_mobile.mp4?v=11" media="(max-width: 767px)">
           </video>
           <div class="vcr-overlay">CAM 03 obscure</div>
           <div class="no-signal-overlay">
@@ -80,8 +80,8 @@
 
         <div class="camera cam-middle-right">
           <video data-cam="pravo" class="camera-video" autoplay muted playsinline>
-            <source src="videos/desktop/cam4_sili_acke_desktop.mp4" media="(min-width: 768px)">
-            <source src="videos/mobile/cam4_sili_acke_mobile.mp4" media="(max-width: 767px)">
+            <source src="videos/desktop/cam4_sili_acke_desktop.mp4?v=11" media="(min-width: 768px)">
+            <source src="videos/mobile/cam4_sili_acke_mobile.mp4?v=11" media="(max-width: 767px)">
           </video>
           <div class="vcr-overlay">CAM 04 sili acke</div>
           <div class="no-signal-overlay">
@@ -93,8 +93,8 @@
         <!-- Нижний широкий кадр -->
         <div class="camera cam-bottom-wide">
           <video data-cam="snizu" class="camera-video" autoplay muted playsinline>
-            <source src="videos/desktop/cam5_melanin_desktop.mp4" media="(min-width: 768px)">
-            <source src="videos/mobile/cam5_melanin_mobile.mp4" media="(max-width: 767px)">
+            <source src="videos/desktop/cam5_melanin_desktop.mp4?v=11" media="(min-width: 768px)">
+            <source src="videos/mobile/cam5_melanin_mobile.mp4?v=11" media="(max-width: 767px)">
           </video>
           <div class="vcr-overlay">CAM 05 melanin</div>
           <div class="no-signal-overlay">
@@ -254,34 +254,9 @@
     </div>
   </div>
 
-  <audio id="ambientSound" src="ambient.mp3" loop preload="auto"></audio>
+  <audio id="ambientSound" src="ambient.mp3" loop preload="none"></audio>
 
   <script src="app.js"></script>
-
-  <script>
-    // Дополнительный скрипт для перезагрузки видео при изменении размера экрана
-    (function () {
-      const videos = document.querySelectorAll('video');
-      let currentWidth = window.innerWidth;
-
-      function updateVideos() {
-        const newWidth = window.innerWidth;
-        // Если ширина изменилась и перешла через порог 768px
-        if ((currentWidth < 768 && newWidth >= 768) || (currentWidth >= 768 && newWidth < 768)) {
-          videos.forEach(video => {
-            video.load(); // Перезагружаем видео, чтобы браузер выбрал подходящий source
-          });
-        }
-        currentWidth = newWidth;
-      }
-
-      let resizeTimer;
-      window.addEventListener('resize', function () {
-        clearTimeout(resizeTimer);
-        resizeTimer = setTimeout(updateVideos, 300);
-      });
-    })();
-  </script>
 </body>
 
 </html>
