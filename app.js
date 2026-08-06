@@ -908,7 +908,7 @@ if (bottomVideo) {
 }
 
 // ===== ЧАТ =====
-const CHAT_API_URL = 'http://localhost:3000/api/messages';
+const CHAT_API_URL = '/api/messages';
 const CHAT_POLL_INTERVAL = 2000;
 
 let chatPollingInterval = null;
