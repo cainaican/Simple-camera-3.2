@@ -179,6 +179,7 @@ button:hover,
   height: 100%;
   overflow: hidden;
   box-sizing: border-box;
+  background: #000;
 }
 
 .camera-stage.multi {
@@ -409,22 +410,23 @@ button:hover,
   top: 22px;
   transform: translateY(-50%);
   left: 100%;
+  will-change: transform;
 }
 
 /* Класс, который запускает анимацию */
 .ticker-text.animate {
-  animation: ticker-move 25s linear infinite;
+  animation: ticker-move var(--dur, 25s) linear infinite;
 }
 
 @keyframes ticker-move {
-  0% {
+  from {
     /* Начинаем справа за пределами контейнера */
-    left: 100%;
+    transform: translateY(-50%) translateX(0);
   }
 
-  100% {
-    /* Заканчиваем слева за пределами контейнера */
-    left: -100%;
+  to {
+    /* Прокручиваем на полную ширину текста, чтобы он весь прошёл */
+    transform: translateY(-50%) translateX(var(--travel, -100%));
   }
 }
 
@@ -817,11 +819,6 @@ body.audio-blocked #audioSyncIndicator {
   .topbar {
     font-size: 1rem;
   }
-
-  .ticker-text.animate {
-    animation: ticker-move 15s linear infinite;
-  }
-
   .chat-messages {
     min-height: 200px;
     max-height: 300px;
@@ -834,6 +831,15 @@ body.audio-blocked #audioSyncIndicator {
   .chat-send-btn {
     width: 40px;
     height: 40px;
+  }
+}
+
+/* Планшетный диапазон: панель во всю высоту, без левой границы */
+@media (min-width: 560px) and (max-width: 770px) {
+  .side-panel {
+    top: 0;
+    bottom: 0;
+    border-left: none;
   }
 }
 
@@ -881,22 +887,6 @@ body.audio-blocked #audioSyncIndicator {
   .no-signal-icon {
     width: 100%;
     font-size: 2rem;
-  }
-
-  .ticker-text.animate {
-    animation: ticker-move 90s linear infinite;
-  }
-
-  @keyframes ticker-move {
-    0% {
-      /* Начинаем справа за пределами контейнера */
-      left: 10%;
-    }
-
-    100% {
-      /* Заканчиваем слева за пределами контейнера */
-      left: -3600%;
-    }
   }
 
   .ticker-text {

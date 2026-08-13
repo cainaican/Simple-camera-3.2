@@ -746,7 +746,7 @@ function enterSite(name) {
   primeAmbientPlaybackPermission();
   startVideosAfterAuthorization();
   startAmbientAfterAuthorization();
-  executeRunningText();
+  setupTicker();
 }
 
 anonymousBtn.addEventListener("click", () => {
@@ -1345,12 +1345,28 @@ function checkVideoSources() {
 
 // Можно вызвать в консоли для отладки: checkVideoSources()
 // Запуск бегущей строки
-function executeRunningText() {
-  const tickerWrap = document.querySelector('.ticker-wrap');
+function setupTicker() {
+  const ticker = document.querySelector('.ticker');
   const tickerText = document.querySelector('.ticker-text');
+  if (!ticker || !tickerText) return;
+
+  const measure = () => {
+    const container = ticker.clientWidth;
+    const text = tickerText.scrollWidth;
+    // Полный путь от появления справа до полного ухода текста слева
+    const travel = -(text + container);
+    // Идемпотентно настраиваем ширину и скорость
+    const duration = Math.max((container + text) / 90, 8);
+    tickerText.style.setProperty('--travel', travel + 'px');
+    tickerText.style.setProperty('--dur', duration + 's');
+  };
+
+  measure();
+  window.addEventListener('resize', measure);
+  // Запуск анимации
   setTimeout(() => {
     tickerText.classList.add('animate');
-  }, 17000)
+  }, 17000);
 };
 
 function positionOverlays() {
