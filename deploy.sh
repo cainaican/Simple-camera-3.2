@@ -30,7 +30,7 @@ rsync -avz --progress -e "$RSYNC_SSH" videos/ "$SERVER:$REMOTE_DIR/videos/"
 
 # ---- 3. Код на сервере ----
 log "git pull на сервере"
-ssh $SSH_OPTS "$SERVER" "cd $REMOTE_DIR && git pull origin $BRANCH && systemctl restart camera || true"
+ssh $SSH_OPTS "$SERVER" "cd $REMOTE_DIR && git pull origin $BRANCH && chown camera:camera $REMOTE_DIR/chat.db && systemctl restart camera || true"
 
 # ---- 4. nginx MIME ----
 log "Проверка MIME для HLS в nginx"

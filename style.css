@@ -878,6 +878,7 @@ body.audio-blocked #audioSyncIndicator {
 
   .info-copy {
     margin-top: 8px;
+    overflow: auto;
   }
 
   .no-signal-text {
